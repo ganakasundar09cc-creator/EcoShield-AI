@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EcoShield AI Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        :root {
+            --bg-dark: #0b1220;
+            --panel-bg: #111827;
+            --border-color: #1f2937;
+            --primary: #10b981;
+            --secondary: #38bdf8;
+            --alert: #ef4444;
+            --text: #e5e7eb;
+            --muted: #9ca3af;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: radial-gradient(circle at top, #111827 0%, #090f1d 45%, #090f1d 100%);
+            color: var(--text);
+        }
+
+        .page-wrap {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 28px 24px 40px;
+        }
+
+        .header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 30px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .brand h1 {
+            margin: 0;
+            font-size: 2rem;
+            letter-spacing: -0.03em;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 10px 16px;
+            border-radius: 999px;
+            background-color: rgba(16, 185, 129, 0.12);
+            color: var(--primary);
+            font-weight: 600;
+            font-size: 0.92rem;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 10px 14px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background-color: rgba(255, 255, 255, 0.04);
+            color: var(--text);
+            font-size: 0.9rem;
+        }
+
+        .grid {
+            display: grid;
+            gap: 20px;
+        }
+
+        .metrics {
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        }
+
+        .card {
+            background: rgba(17, 24, 39, 0.95);
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+        }
+
+        .metric-card {
+            min-height: 160px;
+        }
+
+        .metric-label {
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-bottom: 14px;
+        }
+
+        .metric-value {
+            font-size: 2.4rem;
+            margin: 0;
+            line-height: 1;
+        }
+
+        .metric-note {
+            color: var(--muted);
+            margin-top: 10px;
+            display: block;
+            font-size: 0.92rem;
+        }
+
+        .layout {
+            grid-template-columns: 2.1fr 1fr;
+        }
+
+        @media (max-width: 960px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel-title {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin: 0 0 20px;
+        }
+
+        .panel-title h2 {
+            margin: 0;
+            font-size: 1.18rem;
+        }
+
+        .panel-title p {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.6;
+            max-width: 680px;
+        }
+
+        .controls {
+            display: grid;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .controls input[type='file'] {
+            width: 100%;
+            padding: 14px 16px;
+            border-radius: 14px;
+            background: #0f172a;
+            border: 1px solid var(--border-color);
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        .button-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .button {
+            cursor: pointer;
+            border: none;
+            border-radius: 14px;
+            padding: 14px 20px;
+            color: #ffffff;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 18px 30px rgba(0, 0, 0, 0.18);
+        }
+
+        .button.primary {
+            background: linear-gradient(135deg, #06b6d4, #14b8a6);
+        }
+
+        .button.secondary {
+            background: linear-gradient(135deg, #64748b, #475569);
+        }
+
+        .button.danger {
+            background: linear-gradient(135deg, #ef4444, #f97316);
+        }
+
+        .console {
+            min-height: 360px;
+            max-height: 520px;
+            overflow-y: auto;
+            background: rgba(5, 10, 20, 0.95);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 22px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.9rem;
+        }
+
+        .log-item {
+            margin-bottom: 16px;
+            line-height: 1.6;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+            padding-bottom: 12px;
+        }
+
+        .log-item:last-child {
+            border-bottom: none;
+        }
+
+        .log-normal {
+            color: #9ee3b9;
+        }
+
+        .log-threat {
+            color: #fca5a5;
+        }
+
+        .response-panel {
+            margin-top: 26px;
+            padding: 22px;
+            border-radius: 16px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid var(--border-color);
+        }
+
+        .response-panel strong {
+            display: block;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+
+        .response-panel p {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.75;
+        }
+
+        .chart-box {
+            position: relative;
+            min-height: 330px;
+        }
+    </style>
+</head>
+<body>
+    <div class="page-wrap">
+        <header class="header">
+            <div class="brand">
+                <span class="badge" style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid #10b981;">SDG 9 & 12 Compliant</span>
+                <div>
+                    <h1>EcoShield AI</h1>
+                    <p style="color: var(--muted); margin: 6px 0 0; font-size: 0.98rem;">Anomaly detection dashboard for simulated network traffic and waste-aware edge filtering.</p>
+                </div>
+            </div>
+            <div class="status-pill">Ready to analyze</div>
+        </header>
+
+        <section class="grid metrics">
+            <div class="card metric-card">
+                <div class="metric-label">Total traffic rows</div>
+                <div class="metric-value" id="totalConnections">0</div>
+                <span class="metric-note">Number of records processed from CSV or live simulation.</span>
+            </div>
+            <div class="card metric-card">
+                <div class="metric-label">Anomalies found</div>
+                <div class="metric-value" id="anomalyCount">0</div>
+                <span class="metric-note">Entries matching the critical threat profile.</span>
+            </div>
+            <div class="card metric-card">
+                <div class="metric-label">Energy savings</div>
+                <div class="metric-value" id="energySaved">0 Wh</div>
+                <span class="metric-note">Estimated green savings from reduced full-system scanning.</span>
+            </div>
+            <div class="card metric-card">
+                <div class="metric-label">Protection state</div>
+                <div class="metric-value"><span id="protectionStatus" class="status-pill">Monitoring</span></div>
+                <span class="metric-note">Current agent status based on active anomalies.</span>
+            </div>
+        </section>
+
+        <section class="grid layout" style="margin-top: 24px;">
+            <div class="card">
+                <div class="panel-title">
+                    <h2>Detection console</h2>
+                    <p>Upload `network_logs.csv` from the backend generator, or run the live traffic simulator to see threats, agent responses, and sustainability metrics.</p>
+                </div>
+
+                <div class="controls">
+                    <input id="fileInput" type="file" accept=".csv" />
+                    <div class="button-row">
+                        <button id="loadCsvBtn" class="button secondary">Load CSV</button>
+                        <button id="simulateBtn" class="button primary">Start Simulation</button>
+                        <button id="resetBtn" class="button danger">Reset</button>
+                    </div>
+                </div>
+
+                <div class="console" id="logFeed">
+                    <div class="log-item log-normal">Waiting for traffic input. Load a CSV file or start simulation to begin analysis.</div>
+                </div>
+
+                <div class="response-panel">
+                    <strong>Agentic AI Response</strong>
+                    <p id="responseText">The system is waiting for traffic data. When suspicious behavior is detected, the agent will display isolation decisions and confidence details here.</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="panel-title">
+                    <h2>Impact analytics</h2>
+                    <p>Energy and anomaly trends are updated as new traffic arrives. This chart reflects the same logic used by the EcoShield backend model.</p>
+                </div>
+                <div class="chart-box">
+                    <canvas id="impactChart"></canvas>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const state = {
+            totalConnections: 0,
+            anomalies: 0,
+            energySaved: 0,
+            activeThreats: 0,
+            chartData: [28, 65, 95, 135, 180, 235],
+            labels: ['T-30s', 'T-25s', 'T-20s', 'T-15s', 'T-10s', 'Now'],
+            simulationInterval: null
+        };
+
+        // Socket.IO realtime connection
+        let socket = null;
+        try {
+            socket = io();
+            socket.on('connect', () => console.log('socket connected'));
+            socket.on('status', d => console.log('status', d));
+            socket.on('record', rec => {
+                // When server pushes a record, process it like a local record
+                processRecord(rec);
+            });
+        } catch (e) {
+            console.warn('Socket.IO not available (are you running the server?).', e);
+        }
+
+        const totalConnectionsEl = document.getElementById('totalConnections');
+        const anomalyCountEl = document.getElementById('anomalyCount');
+        const energySavedEl = document.getElementById('energySaved');
+        const protectionStatusEl = document.getElementById('protectionStatus');
+        const logFeed = document.getElementById('logFeed');
+        const responseText = document.getElementById('responseText');
+        const loadCsvBtn = document.getElementById('loadCsvBtn');
+        const simulateBtn = document.getElementById('simulateBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const fileInput = document.getElementById('fileInput');
+
+        const impactChart = new Chart(document.getElementById('impactChart').getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: state.labels,
+                datasets: [{
+                    label: 'Energy Saved (Wh)',
+                    data: state.chartData,
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                    tension: 0.45,
+                    fill: true,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#10b981'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: '#9ca3af' }, grid: { color: '#1f2937' } },
+                    y: { ticks: { color: '#9ca3af' }, grid: { color: '#1f2937' } }
+                }
+            }
+        });
+
+        const parseCsv = text => {
+            const rows = text.trim().split(/\r?\n/).filter(Boolean);
+            const headers = rows.shift().split(',').map(h => h.trim());
+            return rows.map(row => {
+                const cols = row.split(',').map(val => val.trim());
+                return headers.reduce((acc, header, index) => ({ ...acc, [header]: cols[index] }), {});
+            });
+        };
+
+        const appendLog = (message, type = 'normal') => {
+            const row = document.createElement('div');
+            row.className = `log-item log-${type}`;
+            row.textContent = message;
+            logFeed.appendChild(row);
+            logFeed.scrollTop = logFeed.scrollHeight;
+        };
+
+        const updateDashboard = () => {
+            totalConnectionsEl.textContent = state.totalConnections;
+            anomalyCountEl.textContent = state.anomalies;
+            energySavedEl.textContent = `${state.energySaved.toFixed(1)} Wh`;
+            protectionStatusEl.textContent = state.activeThreats > 0 ? 'Active Threats' : 'Monitoring';
+            impactChart.data.datasets[0].data = state.chartData;
+            impactChart.update();
+        };
+
+        const isThreat = record => {
+            return Number(record.PacketSize) > 60000 && Number(record.RequestCount) > 500;
+        };
+
+        const processRecord = record => {
+            state.totalConnections += 1;
+            const time = record.Timestamp || new Date().toISOString().slice(0, 19).replace('T', ' ');
+            const ip = record.SourceIP || 'unknown';
+            const size = Number(record.PacketSize || 0);
+            const count = Number(record.RequestCount || 0);
+            const threat = isThreat(record);
+
+            if (threat) {
+                state.anomalies += 1;
+                state.activeThreats += 1;
+                state.energySaved += 0.3;
+                appendLog(`?? [${time}] Critical anomaly from ${ip}: ${size} bytes, ${count} req/sec. AI isolation rule applied.`, 'threat');
+                responseText.textContent = `Agent Response: Firewall isolation activated for ${ip}. Confidence 99.4%.`;
+            } else {
+                state.energySaved += 1.2;
+                appendLog(`? [${time}] Normal traffic from ${ip}: ${size} bytes, ${count} req/sec. Edge filtering preserved resources.`, 'normal');
+                if (state.activeThreats === 0) {
+                    responseText.textContent = 'All connections are within safe thresholds. Energy savings are accumulating as expected.';
+                }
+            }
+
+            state.chartData.push(Math.min(Math.max(state.energySaved, 0), 540));
+            if (state.chartData.length > 10) state.chartData.shift();
+            updateDashboard();
+        };
+
+        loadCsvBtn.addEventListener('click', () => {
+            const file = fileInput.files[0];
+            if (!file) {
+                alert('Select a network_logs.csv file first.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = event => {
+                const data = parseCsv(event.target.result);
+                if (!data.length) {
+                    alert('The selected CSV is empty or invalid.');
+                    return;
+                }
+                logFeed.innerHTML = '';
+                state.totalConnections = 0;
+                state.anomalies = 0;
+                state.activeThreats = 0;
+                state.energySaved = 0;
+                state.chartData = [28, 65, 95, 135, 180, 235];
+                data.forEach(processRecord);
+                responseText.textContent = `Loaded ${data.length} rows from CSV. ${state.anomalies} anomalies detected.`;
+            };
+            reader.readAsText(file);
+        });
+
+        simulateBtn.addEventListener('click', () => {
+            // If server socket available, request server-side simulation
+            if (socket && socket.connected) {
+                if (simulateBtn.dataset.running === '1') {
+                    socket.emit('stop_sim');
+                    simulateBtn.dataset.running = '0';
+                    simulateBtn.textContent = 'Start Simulation';
+                    responseText.textContent = 'Server simulation stopped.';
+                } else {
+                    socket.emit('start_sim');
+                    simulateBtn.dataset.running = '1';
+                    simulateBtn.textContent = 'Stop Simulation';
+                    responseText.textContent = 'Server simulation started. Receiving live records.';
+                }
+                return;
+            }
+
+            // Fallback: client-side simulation if no server socket
+            if (state.simulationInterval) {
+                clearInterval(state.simulationInterval);
+                state.simulationInterval = null;
+                simulateBtn.textContent = 'Start Simulation';
+                responseText.textContent = 'Simulation paused. You can resume or reset the dashboard.';
+                return;
+            }
+
+            if (state.totalConnections === 0) {
+                logFeed.innerHTML = '';
+                state.totalConnections = 0;
+                state.anomalies = 0;
+                state.activeThreats = 0;
+                state.energySaved = 0;
+                state.chartData = [28, 65, 95, 135, 180, 235];
+                updateDashboard();
+            }
+
+            simulateBtn.textContent = 'Pause Simulation';
+            responseText.textContent = 'Live traffic simulation is active (client-side). Monitoring for anomalous attacks.';
+            state.simulationInterval = setInterval(() => {
+                const sourceIp = Math.random() < 0.12
+                    ? `10.0.${Math.floor(Math.random() * 254) + 1}.${Math.floor(Math.random() * 254) + 1}`
+                    : `192.168.1.${Math.floor(Math.random() * 240) + 10}`;
+                const packetSize = sourceIp.startsWith('10.0') ? 62000 + Math.floor(Math.random() * 3000) : 48 + Math.floor(Math.random() * 1452);
+                const requestCount = sourceIp.startsWith('10.0') ? 780 + Math.floor(Math.random() * 320) : 1 + Math.floor(Math.random() * 18);
+                processRecord({
+                    Timestamp: new Date().toISOString().slice(0, 19).replace('T', ' '),
+                    SourceIP: sourceIp,
+                    PacketSize: packetSize,
+                    RequestCount: requestCount
+                });
+            }, 2600);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            if (state.simulationInterval) {
+                clearInterval(state.simulationInterval);
+                state.simulationInterval = null;
+                simulateBtn.textContent = 'Start Simulation';
+            }
+            state.totalConnections = 0;
+            state.anomalies = 0;
+            state.activeThreats = 0;
+            state.energySaved = 0;
+            state.chartData = [28, 65, 95, 135, 180, 235];
+            logFeed.innerHTML = '<div class="log-item log-normal">Waiting for traffic input. Load a CSV file or start simulation to begin analysis.</div>';
+            responseText.textContent = 'The dashboard has been reset. Load a file or start simulation again.';
+            updateDashboard();
+        });
+
+        updateDashboard();
+    </script>
+</body>
+</html>
